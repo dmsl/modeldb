@@ -1,22 +1,26 @@
 # ModelDB
 
-Code and Raspberry Pi 5 measurements behind the ICDE 2027 demo paper *ModelDB: Declarative Discovery of LLMs under Resource Constraints* (Ibrahim AlMafrachi, Demetrios Zeinalipour-Yazti, Konstantin Krasovitskiy, University of Cyprus).
+ModelDB is a catalog of public LLM benchmark scores for finding the right model, and the right quantized file of it, for a task and a device. It brings many leaderboards together, keeps each model variant separate, and records where every score came from. Releases are versioned and rebuilt by an update pipeline that checks each source before publishing.
 
-ModelDB is a versioned catalog of public LLM benchmark scores that keeps the source of every score. It answers two kinds of query: the top models for a skill, and the top model variants (quantized files) that fit limits on size, memory and speed on a given device.
+On top of the catalog, ModelDB answers two kinds of question: which models are best at a skill, and which model files fit a device's limits on size, memory and speed. ModelDB-Edge is the edge front end for the second one, shown on a Raspberry Pi 5.
+
+Built by Ibrahim AlMafrachi, Demetrios Zeinalipour-Yazti and Konstantin Krasovitskiy (University of Cyprus), for the ICDE 2027 demo paper *ModelDB: Declarative Discovery of LLMs under Resource Constraints*.
 
 Public site: https://chatucy.cs.ucy.ac.cy/modeldb/
 
+![ModelDB architecture](docs/architecture.png)
+
+## Repository
+
 | Folder | Contents |
 | --- | --- |
-| [`pipeline/`](pipeline/) | The update pipeline (Algorithm 1 in the paper): pulls each registered leaderboard, hashes and checks every pull, builds a SQLite release, and publishes it only when every blocking check passes. |
-| [`site/`](site/) | Scripts and Datasette plugins for serving the catalogue: the skill ranking tables, canned SQL queries, and the review queue. |
-| [`edge/`](edge/) | ModelDB-Edge: constrained top-k over Raspberry Pi 5 variants (Algorithm 2), with sliders and a plain-English request box. Runs on its own. |
-| [`pi5/`](pi5/) | Scripts and raw results of our own Raspberry Pi 5 runs. |
+| [`pipeline/`](pipeline/) | The update pipeline: pulls each leaderboard, checks every pull, and publishes a new SQLite release only when the checks pass. |
+| [`site/`](site/) | Scripts and Datasette plugins for serving the catalog. |
+| [`edge/`](edge/) | ModelDB-Edge: finds a model file that fits a Raspberry Pi 5, from sliders or a plain-English request. Runs on its own. |
+| [`pi5/`](pi5/) | Scripts and raw results of our Raspberry Pi 5 runs. |
 
-## Not included
-
-The catalogue databases (the frozen release and the pipeline releases) are not in this repository. The pipeline builds its own release from the public sources. `edge/` ships the 128-row Raspberry Pi 5 slice it needs to run.
+The catalog databases are not in this repository.
 
 ## Licence
 
-Code: MIT (see `LICENSE`). Benchmark data belongs to each leaderboard and keeps its own licence; `pipeline/sources.yaml` records the licence of every source.
+Code: MIT (see `LICENSE`). Benchmark data belongs to each leaderboard and keeps its own licence.
