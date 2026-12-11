@@ -1,0 +1,3 @@
+OLMoE-1B-7B-0924-Q4_0_4_4-from-Q8_0.gguf,file_GB=3.928,peak_rss_GB=4.088
+Phi-3.5-mini-instruct-Q4_0_4_4.gguf,file_GB=2.176,peak_rss_GB=2.489
+Qwen2.5-1.5B-Q4_0_4_4-from-Q8_0.gguf,file_GB=0.935,peak_rss_GB=1.053

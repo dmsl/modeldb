@@ -1,0 +1,18 @@
+# systemd user service: one run of the automated catalogue pipeline.
+# Install: copy this file and the .timer to ~/.config/systemd/user/, then
+# systemctl --user daemon-reload && systemctl --user enable --now llmms-catalogue.timer
+[Unit]
+Description=LLM-MS automated catalogue: pull sources, check, build, release
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=LLMMS_AUTOMATED_HOME=/opt/modeldb/pipeline
+Environment=LLMMS_DATA_DIR=/opt/modeldb/data
+Environment=LLMMS_SITE_DIR=/opt/modeldb/site
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PLAYWRIGHT_BROWSERS_PATH=/opt/modeldb/pw-browsers
+ExecStart=/bin/bash /opt/modeldb/pipeline/deploy/run_and_reload.sh
+TimeoutStartSec=1h
+Nice=10

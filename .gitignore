@@ -1,0 +1,15 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.env
+*.sqlite
+data/
+pipeline/snapshots/
+pipeline/build/
+pipeline/state/
+pipeline/cache/
+pipeline/logs/
+site/datasette.log
+site/datasette.pid
+site/auth_users.json

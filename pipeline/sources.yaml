@@ -1,0 +1,493 @@
+# Source registry for the automated LLM benchmark catalogue.
+#
+# One entry per source. Fields:
+#   id, name, publisher, url (human page), licence
+#   how: one sentence on how the data is fetched (shown on the site)
+#   v3_url: the URL catalogue v3 used, when this entry now fetches from a different copy
+#   method: api | file | browser | scrape   (browser and scrape = read from a web page)
+#   fetch:  how to get the raw data, one of (see llmcat/fetch.py):
+#           github   files in a public GitHub repo, pinned to the branch head commit
+#           http     one or more plain URLs
+#           hf_rows  the Hugging Face datasets-server /rows API, paged
+#           hf_files files in a Hugging Face dataset or Space, pinned to its commit sha
+#           page + capture  headless Chromium; keeps the files the page loads that match capture
+#           custom   the source module's own fetch() in llmcat/sources/<parser>.py
+#   schedule: daily | weekly
+#   status_override: archived  still enabled, pulled once, then never re-checked.
+#                              Not the same as enabled: false.
+#   parser: a key in the parser table (llmcat/sources/__init__.py), looked up by llmcat/parsers.py
+#   expect: the shape a healthy pull has, checked after every pull (llmcat/checks.py):
+#           required_columns (tables) or required_keys (JSON): missing ones fail the pull
+#           rows: [min, max] row count
+#           score_range: [lo, hi] for the main scores
+#           max_upstream_age_days: warn when the publisher's data is older than this
+#           higher_is_better: for the reader only; the code takes it from each parser's axes
+#   protocol_preference: when one model has runs in several modes, the order to prefer them
+#   entries_are_systems: true when every entry is an agent or scaffold, not a bare model (never ranked)
+#   skip_files / extra_files: epoch only; zip files to skip, and files to add ({file: score column})
+#   benchmarks: the benchmarks this source reports, with the v3 benchmark id used to seed
+#               capability links (seed/v3_links.yaml). Per benchmark:
+#               part_of: a subset of another benchmark
+#               total_of_parts: an average of other benchmarks; never linked to a skill
+#               skip_review: "reason"; not evidence for any skill, kept out of the review queue
+#   enabled: false keeps a source registered but never pulled, even with --force or --source.
+#   key_env: the environment variable holding an API key (keyed sources only; never in this file).
+#
+# URLs: v3's source_provenance was the starting point. Where the publisher also puts the same
+# file in its own public GitHub repository, that copy is used: it is versioned (the commit is
+# recorded as the revision) and it is what the website itself serves.
+
+user_agent: "LLMMS-Catalogue-Bot/1.0 (+https://dmsl.cs.ucy.ac.cy/; automated LLM benchmark catalogue, University of Cyprus)"
+defaults:
+  connect_timeout_s: 15
+  read_timeout_s: 90
+  retries: 3              # 3 attempts in total per request, waiting 2 s then 4 s between them
+  min_interval_s: 2       # at least this long between two requests to the same host
+  max_bytes: 200000000    # refuse bodies above 200 MB
+  failures_until_red: 3
+
+sources:
+
+  - id: lmarena
+    name: LMArena text leaderboard (GitHub copy, retired)
+    enabled: false
+    publisher: LMArena (formerly LMSYS Chatbot Arena)
+    url: https://lmarena.ai/leaderboard
+    licence: "not stated in arena-catalog (UNKNOWN); v3 used the Hugging Face dataset lmarena-ai/leaderboard-dataset"
+    method: file
+    how: "Downloads JSON files from the GitHub repo lmarena/arena-catalog. Retired: the repo stopped updating in Dec 2025; replaced by lmarena_hf."
+    fetch:
+      github:
+        repo: lmarena/arena-catalog
+        branch: main
+        files:
+          text: data/leaderboard-text.json
+          text_style_control: data/leaderboard-text-style-control.json
+    schedule: daily
+    parser: lmarena
+    expect:
+      required_keys: [full]
+      rows: [100, 5000]
+      score_range: [500, 2000]
+      higher_is_better: true
+      max_upstream_age_days: 60
+    benchmarks:
+      lmarena_text: {name: "LMArena text (human preference, Elo)", v3_benchmark: null}
+
+  - id: bfcl
+    #Sine enabled field isn't set to false it's true by default
+    name: Berkeley Function-Calling Leaderboard (BFCL)
+    publisher: UC Berkeley, Gorilla project
+    url: https://gorilla.cs.berkeley.edu/leaderboard.html
+    licence: "Apache-2.0 (BFCL-Result repository)"
+    v3_url: https://gorilla.cs.berkeley.edu/data_overall.csv
+    method: file
+    how: "Downloads the newest dated CSV from the GitHub repo HuanzhiMao/BFCL-Result."
+    fetch:
+      github:
+        repo: HuanzhiMao/BFCL-Result
+        branch: main
+        latest: '^(\d{4}-\d{2}-\d{2})/score/data_overall\.csv$'
+    schedule: weekly
+    parser: bfcl
+    protocol_preference: [fc, prompt]   # same model in both modes: keep native function calling
+    expect:
+      required_columns: [Model, Overall Acc, Organization, Model Link]
+      rows: [40, 2000]
+      score_range: [0, 100]
+      higher_is_better: true
+      max_upstream_age_days: 400
+    benchmarks:
+      bfcl: {name: "BFCL (function calling)", v3_benchmark: bfcl}
+
+  - id: livebench
+    name: LiveBench
+    publisher: Abacus.AI, NYU, Nvidia, UMD, USC and others
+    url: https://livebench.ai/
+    licence: "Apache-2.0 (LiveBench code); leaderboard terms not stated (UNKNOWN)"
+    v3_url: https://livebench.ai/table_2025_04_25.csv
+    # Disabled 8 Nov 2026: data licence unknown, 256 observations, feeds no skill (no capability links). Re-enable if Abacus.AI confirms terms.
+    enabled: false
+    method: browser
+    how: "Scraped: a headless browser opens livebench.ai and keeps the CSV and JSON files the page loads."
+    # The page decides in JavaScript which release is current and loads it in the background.
+    # We open the page headless and keep the CSV and JSON it loads, instead of parsing the page.
+    fetch:
+      page: https://livebench.ai/
+      capture:
+        # old site: /table_2026_01_08.csv; LiveBench 2.0 (seen 5 Nov 2026): /data/20261025/table.csv
+        table: '/(?:table_(\d{4}_\d{2}_\d{2})|data/(\d{8})/table)\.csv(\?|$)'
+        categories: '/(?:categories_(\d{4}_\d{2}_\d{2})|data/(\d{8})/categories)\.json(\?|$)'
+      wait_ms: 60000
+    schedule: weekly
+    parser: livebench
+    expect:
+      required_columns: [model]
+      rows: [10, 2000]
+      score_range: [0, 100]
+      higher_is_better: true
+    benchmarks:
+      livebench_reasoning: {name: "LiveBench reasoning", v3_benchmark: null}
+      livebench_coding: {name: "LiveBench coding", v3_benchmark: null}
+      livebench_agentic_coding: {name: "LiveBench agentic coding", v3_benchmark: null}
+      livebench_mathematics: {name: "LiveBench mathematics", v3_benchmark: null}
+      livebench_data_analysis: {name: "LiveBench data analysis", v3_benchmark: null}
+      livebench_language: {name: "LiveBench language", v3_benchmark: null}
+      # LiveBench 2.0 categories (seen 5 Nov 2026)
+      livebench_long_agentic: {name: "LiveBench long agentic", v3_benchmark: null}
+      livebench_browser: {name: "LiveBench browser", v3_benchmark: null}
+      livebench_research: {name: "LiveBench research", v3_benchmark: null}
+      livebench_design: {name: "LiveBench design", v3_benchmark: null}
+      livebench_instruction_following: {name: "LiveBench instruction following", v3_benchmark: null}
+      livebench: {name: "LiveBench global average (mean of the categories)", v3_benchmark: null, total_of_parts: true}
+
+  - id: aider
+    name: Aider polyglot leaderboard
+    publisher: Aider (Paul Gauthier)
+    url: https://aider.chat/docs/leaderboards/
+    licence: "Apache-2.0 (aider repository)"
+    v3_url: https://github.com/Aider-AI/aider
+    method: file
+    how: "Downloads the leaderboard YAML file from the aider GitHub repo."
+    fetch:
+      github:
+        repo: Aider-AI/aider
+        branch: main
+        files:
+          polyglot: aider/website/_data/polyglot_leaderboard.yml
+    schedule: weekly
+    parser: aider
+    protocol_preference: [diff, diff-fenced, udiff, whole, architect]
+    expect:
+      required_columns: [model, pass_rate_2, date, edit_format]
+      rows: [20, 2000]
+      score_range: [0, 100]
+      higher_is_better: true
+      max_upstream_age_days: 365
+    benchmarks:
+      aider_polyglot: {name: "Aider polyglot (225 Exercism exercises, 6 languages)", v3_benchmark: aider_polyglot}
+
+  - id: swebench
+    name: SWE-bench leaderboards
+    publisher: Princeton NLP, SWE-bench team
+    url: https://www.swebench.com/
+    licence: "CC BY-NC 4.0 (swe-bench.github.io repository LICENSE): non-commercial only; credit SWE-bench. The SWE-bench code repo is MIT but is not the data we pull."
+    method: file
+    how: "Downloads the JSON file behind swebench.com from its GitHub repo."
+    fetch:
+      github:
+        repo: SWE-bench/swe-bench.github.io
+        branch: master
+        files:
+          leaderboards: data/leaderboards.json
+    schedule: weekly
+    parser: swebench
+    # Every SWE-bench entry is an agent system (a scaffold around one or more models).
+    entries_are_systems: true
+    expect:
+      required_keys: [leaderboards]
+      rows: [50, 5000]
+      score_range: [0, 100]
+      higher_is_better: true
+      max_upstream_age_days: 120
+    benchmarks:
+      swe_bench_verified: {name: "SWE-bench Verified", v3_benchmark: swe_bench, part_of: swe_bench_full}
+      swe_bench_lite: {name: "SWE-bench Lite", v3_benchmark: swe_bench, part_of: swe_bench_full}
+      swe_bench_full: {name: "SWE-bench (full test set)", v3_benchmark: swe_bench}
+      swe_bench_multilingual: {name: "SWE-bench Multilingual", v3_benchmark: null}
+      swe_bench_multimodal: {name: "SWE-bench Multimodal", v3_benchmark: null}
+
+  - id: open_llm_v2
+    name: Open LLM Leaderboard v2 (archived)
+    publisher: Hugging Face
+    url: https://huggingface.co/spaces/open-llm-leaderboard/open_llm_leaderboard
+    licence: "Apache-2.0 (leaderboard Space); the contents and results datasets state no licence (checked 8 Nov 2026). Credit: Open LLM Leaderboard v2, Fourrier et al., Hugging Face 2024."
+    v3_url: https://huggingface.co/datasets/open-llm-leaderboard/contents
+    status_override: archived
+    method: api
+    how: "Hugging Face datasets-server rows API, paged. Archived: pulled once."
+    fetch:
+      hf_rows:
+        dataset: open-llm-leaderboard/contents
+        config: default
+        split: train
+        page_size: 100
+    schedule: weekly
+    parser: open_llm_v2
+    expect:
+      required_columns: [fullname, Precision, IFEval Raw, BBH Raw, MATH Lvl 5 Raw, GPQA Raw, MUSR Raw, MMLU-PRO Raw]
+      rows: [1000, 10000]
+      score_range: [0, 1]
+      higher_is_better: true
+    benchmarks:
+      ifeval: {name: IFEval, v3_benchmark: ifeval}
+      bbh: {name: BIG-Bench Hard, v3_benchmark: bbh}
+      math_level5: {name: "MATH level 5", v3_benchmark: math_level5}
+      gpqa: {name: GPQA, v3_benchmark: gpqa}
+      musr: {name: MuSR, v3_benchmark: musr}
+      mmlu_pro: {name: MMLU-Pro, v3_benchmark: mmlu_pro}
+
+  # ------------------------------------------------------------------ added 6 Nov 2026
+  - id: lmarena_hf
+    name: LMArena leaderboards (Hugging Face dataset)
+    publisher: LMArena (formerly LMSYS Chatbot Arena)
+    url: https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset
+    licence: "CC-BY-4.0 (dataset card)"
+    method: file
+    how: "Downloads Parquet files from the Hugging Face dataset lmarena-ai/leaderboard-dataset, pinned to its commit."
+    fetch:
+      hf_files:
+        repo: lmarena-ai/leaderboard-dataset
+        type: datasets
+        files:
+          text: text/latest-00000-of-00001.parquet
+          text_style_control: text_style_control/latest-00000-of-00001.parquet
+          text_factuality: text_factuality/latest-00000-of-00001.parquet
+          webdev: webdev/latest-00000-of-00001.parquet
+    schedule: daily
+    parser: lmarena_hf
+    expect:
+      required_columns: [model_name, rating, category, leaderboard_publish_date]
+      rows: [200, 5000]
+      score_range: [500, 2500]
+      higher_is_better: true
+      max_upstream_age_days: 60
+    # Human preference votes, not a graded answer key (v3 review finding 5): no v3 links are inherited;
+    # every board and category goes through the review queue (proposals say partial at most).
+    benchmarks:
+      lmarena_text: {name: "LMArena text (human preference, Elo)", v3_benchmark: null}
+      lmarena_text_coding: {name: "LMArena text, coding prompts", v3_benchmark: null, part_of: lmarena_text}
+      lmarena_text_math: {name: "LMArena text, maths prompts", v3_benchmark: null, part_of: lmarena_text}
+      lmarena_text_instruction_following: {name: "LMArena text, instruction-following prompts", v3_benchmark: null, part_of: lmarena_text}
+      lmarena_text_hard_prompts: {name: "LMArena text, hard prompts", v3_benchmark: null, part_of: lmarena_text}
+      lmarena_text_expert: {name: "LMArena text, expert prompts", v3_benchmark: null, part_of: lmarena_text}
+      lmarena_text_creative_writing: {name: "LMArena text, creative writing", v3_benchmark: null, part_of: lmarena_text, skip_review: "creative writing is not one of the Index skills"}
+      lmarena_text_multi_turn: {name: "LMArena text, multi-turn conversations", v3_benchmark: null, part_of: lmarena_text, skip_review: "conversation form, not a skill"}
+      lmarena_text_legal: {name: "LMArena text, legal and government prompts", v3_benchmark: null, part_of: lmarena_text}
+      lmarena_text_medicine: {name: "LMArena text, medicine and healthcare prompts", v3_benchmark: null, part_of: lmarena_text}
+      lmarena_text_business_finance: {name: "LMArena text, business, management and finance prompts", v3_benchmark: null, part_of: lmarena_text}
+      lmarena_text_science: {name: "LMArena text, life, physical and social science prompts", v3_benchmark: null, part_of: lmarena_text}
+      lmarena_text_factuality: {name: "LMArena text factuality (human preference, Elo)", v3_benchmark: null}
+      lmarena_webdev: {name: "LMArena WebDev (human preference on built web apps, Elo)", v3_benchmark: null}
+
+  - id: epoch
+    name: Epoch AI Benchmarking Hub
+    publisher: Epoch AI
+    url: https://epoch.ai/benchmarks
+    licence: "CC BY (epoch.ai/benchmarks/use-this-data): credit Epoch AI. Covers only benchmarks Epoch ran itself (named '(Epoch run)'); benchmarks named 'collected by Epoch' are external data that keeps its original licence. Public release: Epoch-run only."
+    method: file
+    how: "Downloads one zip (benchmark_data.zip) with a CSV per benchmark and a metadata file naming each score column."
+    fetch:
+      http:
+        urls:
+          benchmark_data: https://epoch.ai/data/benchmark_data.zip
+    schedule: daily
+    parser: epoch
+    # copies of leaderboards pulled directly by other sources: skipped so they are not counted twice
+    skip_files: [aider_polyglot_external.csv, live_bench_external.csv]
+    # in the zip but not listed in benchmark_metadata.csv: file -> score column (fraction, scale 1.0)
+    extra_files: {hle_external.csv: Accuracy}
+    expect:
+      required_columns: ["benchmark_metadata.csv:benchmark", "benchmark_metadata.csv:source_file", "benchmark_metadata.csv:score_column", "benchmark_metadata.csv:scale"]
+      rows: [1000, 20000]
+      score_range: [0, 100]
+      higher_is_better: true
+      max_upstream_age_days: 30
+    benchmarks:
+      epoch_gpqa_diamond: {name: "GPQA Diamond (Epoch run)", v3_benchmark: gpqa}
+      epoch_math_level_5: {name: "MATH level 5 (Epoch run)", v3_benchmark: math_level5}
+      epoch_otis_mock_aime_2024_2025: {name: "OTIS Mock AIME 2024-2025 (Epoch run)", v3_benchmark: null}
+      epoch_frontiermath: {name: "FrontierMath tiers 1-3, 2025-02 (Epoch run; superseded by v2)", v3_benchmark: null, skip_review: "superseded by FrontierMath tiers 1-3 v2"}
+      epoch_frontiermath_tier_4: {name: "FrontierMath tier 4, 2025-07 (Epoch run; superseded by v2)", v3_benchmark: null, skip_review: "superseded by FrontierMath tier 4 v2"}
+      epoch_frontiermath_tiers_1_3_v2: {name: "FrontierMath tiers 1-3 v2 (Epoch run)", v3_benchmark: null}
+      epoch_frontiermath_tier_4_v2: {name: "FrontierMath tier 4 v2 (Epoch run)", v3_benchmark: null}
+      epoch_simpleqa_verified: {name: "SimpleQA Verified (Epoch run)", v3_benchmark: null}
+      epoch_mmlu: {name: "MMLU (collected by Epoch)", v3_benchmark: mmlu}
+      epoch_gsm8k: {name: "GSM8K (collected by Epoch)", v3_benchmark: gsm8k}
+      epoch_bbh: {name: "BIG-Bench Hard (collected by Epoch)", v3_benchmark: bbh}
+      epoch_trivia_qa: {name: "TriviaQA (collected by Epoch)", v3_benchmark: triviaqa}
+      epoch_open_book_qa: {name: "OpenBookQA (collected by Epoch)", v3_benchmark: openbookqa}
+      epoch_hle: {name: "Humanity's Last Exam (collected by Epoch)", v3_benchmark: null}
+      epoch_terminalbench: {name: "Terminal-Bench (collected by Epoch)", v3_benchmark: null}
+      epoch_proofbench: {name: "ProofBench: maths proofs (collected by Epoch)", v3_benchmark: null}
+      epoch_arc_ai2: {name: "ARC (AI2) challenge set: grade-school science (collected by Epoch)", v3_benchmark: null}
+      epoch_arc_agi: {name: "ARC-AGI (collected by Epoch)", v3_benchmark: null}
+      epoch_arc_agi_2: {name: "ARC-AGI-2 (collected by Epoch)", v3_benchmark: null}
+      epoch_simplebench: {name: "SimpleBench: trick reasoning questions (collected by Epoch)", v3_benchmark: null}
+      epoch_fictionlivebench: {name: "Fiction.LiveBench: long-story comprehension, 16k tokens (collected by Epoch)", v3_benchmark: null}
+      epoch_hella_swag: {name: "HellaSwag (collected by Epoch)", v3_benchmark: null}
+      epoch_piqa: {name: "PIQA (collected by Epoch)", v3_benchmark: null}
+      epoch_wino_grande: {name: "Winogrande (collected by Epoch)", v3_benchmark: null}
+      epoch_lambada: {name: "LAMBADA (collected by Epoch)", v3_benchmark: null, skip_review: "word prediction, not one of the Index skills"}
+      epoch_superglue: {name: "SuperGLUE (collected by Epoch)", v3_benchmark: null, skip_review: "aggregate of older language-understanding tasks, not one of the Index skills"}
+      epoch_adversarial_nli: {name: "Adversarial NLI (collected by Epoch)", v3_benchmark: null}
+      epoch_cybench: {name: "Cybench: security capture-the-flag tasks (collected by Epoch)", v3_benchmark: null}
+      epoch_exploitbench: {name: "ExploitBench (collected by Epoch)", v3_benchmark: null}
+      epoch_gso: {name: "GSO: software optimisation tasks (collected by Epoch)", v3_benchmark: null}
+      epoch_frontierswe: {name: "FrontierSWE (collected by Epoch)", v3_benchmark: null}
+      epoch_frontiercode: {name: "FrontierCode (collected by Epoch)", v3_benchmark: null}
+      epoch_mirrorcode: {name: "MirrorCode (Epoch run)", v3_benchmark: null}
+      epoch_weirdml: {name: "WeirdML: unusual machine-learning tasks (collected by Epoch)", v3_benchmark: null}
+      epoch_weirdml_v3: {name: "WeirdML v3 (collected by Epoch)", v3_benchmark: null}
+      epoch_deepresearchbench: {name: "DeepResearch Bench (collected by Epoch)", v3_benchmark: null}
+      epoch_cl_bench: {name: "CL-bench: learning from context (collected by Epoch)", v3_benchmark: null}
+      epoch_cl_bench_life: {name: "CL-bench Life (collected by Epoch)", v3_benchmark: null}
+      epoch_os_world: {name: "OSWorld: computer-use agents (collected by Epoch)", v3_benchmark: null}
+      epoch_osworld_2: {name: "OSWorld 2.0: computer-use agents (collected by Epoch)", v3_benchmark: null}
+      epoch_the_agent_company: {name: "The Agent Company: workplace agent tasks (collected by Epoch)", v3_benchmark: null}
+      epoch_apex_agents: {name: "APEX-Agents (collected by Epoch)", v3_benchmark: null}
+      epoch_ebr_bench: {name: "EBR-bench (Epoch run)", v3_benchmark: null}
+      epoch_lmca: {name: "LMCA (collected by Epoch)", v3_benchmark: null}
+      epoch_dtbench: {name: "DTBench (collected by Epoch)", v3_benchmark: null}
+      epoch_surface_evolver_bench: {name: "Surface Evolver Bench (collected by Epoch)", v3_benchmark: null}
+      epoch_metr_time_horizons: {name: "METR time horizons (collected by Epoch)", v3_benchmark: null, skip_review: "length of tasks agents finish, a summary measure; not one of the Index skills"}
+      epoch_gdpval: {name: "GDPval: win rate against professionals' work (collected by Epoch)", v3_benchmark: null, skip_review: "win rate against human work products across occupations; not one of the Index skills"}
+      epoch_rli: {name: "Remote Labor Index (collected by Epoch)", v3_benchmark: null, skip_review: "share of paid remote projects completed; not one of the Index skills"}
+      epoch_posttrainbench: {name: "PostTrainBench (collected by Epoch)", v3_benchmark: null, skip_review: "AI research engineering; not one of the Index skills"}
+      epoch_chess_puzzles: {name: "Chess puzzles (Epoch run)", v3_benchmark: null, skip_review: "game; not one of the Index skills"}
+      epoch_mystery_game_puzzles: {name: "Mystery game puzzles (Epoch run)", v3_benchmark: null, skip_review: "game; not one of the Index skills"}
+      epoch_furniture_assembly: {name: "Furniture assembly (Epoch run)", v3_benchmark: null, skip_review: "spatial and physical task; not one of the Index skills"}
+      epoch_spireclimb: {name: "SpireClimb: Slay the Spire (Epoch run)", v3_benchmark: null, skip_review: "game; not one of the Index skills"}
+      epoch_balrog: {name: "BALROG: agent games (collected by Epoch)", v3_benchmark: null, skip_review: "games; not one of the Index skills"}
+      epoch_geobench: {name: "GeoBench: guessing locations from images (collected by Epoch)", v3_benchmark: null, skip_review: "image geolocation; not one of the Index skills"}
+      epoch_vpct: {name: "VPCT: visual physics (collected by Epoch)", v3_benchmark: null, skip_review: "visual physics comprehension; not one of the Index skills"}
+      epoch_cad_eval: {name: "CadEval: CAD modelling (collected by Epoch)", v3_benchmark: null, skip_review: "3D CAD; not one of the Index skills"}
+
+  - id: helm_capabilities
+    name: HELM Capabilities (Stanford CRFM)
+    publisher: Stanford CRFM
+    url: https://crfm.stanford.edu/helm/capabilities/latest/
+    licence: "Apache-2.0 (HELM project); the results bucket has no licence notice of its own. Credit: Stanford CRFM HELM."
+    method: file
+    how: "Finds the newest HELM Capabilities release in Stanford's public results bucket and downloads its accuracy table (JSON)."
+    fetch:
+      custom:
+        project: capabilities
+        tag: cap
+        table: core_scenarios_accuracy
+        target: "gs://crfm-helm-public/capabilities/benchmark_output/releases/<newest>/groups/json/core_scenarios_accuracy.json"
+    schedule: weekly
+    parser: helm
+    expect:
+      required_columns: ["Model", "summary:release", "schema:models"]
+      rows: [20, 1000]
+      score_range: [0, 1]
+      higher_is_better: true
+      max_upstream_age_days: 365
+    benchmarks:
+      helm_cap_mean: {name: "HELM Capabilities mean score", v3_benchmark: null, total_of_parts: true}
+      helm_cap_mmlu_pro: {name: "MMLU-Pro (HELM Capabilities, chain of thought)", v3_benchmark: mmlu_pro}
+      helm_cap_gpqa: {name: "GPQA (HELM Capabilities, chain of thought)", v3_benchmark: gpqa}
+      helm_cap_ifeval: {name: "IFEval (HELM Capabilities)", v3_benchmark: ifeval}
+      helm_cap_wildbench: {name: "WildBench (HELM Capabilities)", v3_benchmark: wildbench}
+      helm_cap_omni_math: {name: "Omni-MATH (HELM Capabilities)", v3_benchmark: omni_math}
+
+  - id: helm_lite
+    name: HELM Lite (Stanford CRFM)
+    publisher: Stanford CRFM
+    url: https://crfm.stanford.edu/helm/lite/latest/
+    licence: "Apache-2.0 (HELM project); the results bucket has no licence notice of its own. Credit: Stanford CRFM HELM."
+    method: file
+    how: "Finds the newest HELM Lite release in Stanford's public results bucket and downloads its accuracy table (JSON)."
+    fetch:
+      custom:
+        project: lite
+        tag: lite
+        table: core_scenarios_accuracy
+        target: "gs://crfm-helm-public/lite/benchmark_output/releases/<newest>/groups/json/core_scenarios_accuracy.json"
+    schedule: weekly
+    parser: helm
+    expect:
+      required_columns: ["Model", "summary:release", "schema:models"]
+      rows: [20, 1000]
+      score_range: [0, 1]
+      higher_is_better: true
+      max_upstream_age_days: 365
+    benchmarks:
+      helm_lite_mean: {name: "HELM Lite mean win rate", v3_benchmark: null, total_of_parts: true}
+      helm_lite_narrativeqa: {name: "NarrativeQA (HELM Lite)", v3_benchmark: narrativeqa}
+      helm_lite_naturalquestions_open_book: {name: "NaturalQuestions open-book (HELM Lite)", v3_benchmark: null}
+      helm_lite_naturalquestions_closed_book: {name: "NaturalQuestions closed-book (HELM Lite)", v3_benchmark: nq_open}
+      helm_lite_openbookqa: {name: "OpenbookQA (HELM Lite)", v3_benchmark: openbookqa}
+      helm_lite_mmlu: {name: "MMLU (HELM Lite)", v3_benchmark: mmlu}
+      helm_lite_math: {name: "MATH, chain of thought (HELM Lite)", v3_benchmark: math_all_levels}
+      helm_lite_gsm8k: {name: "GSM8K (HELM Lite)", v3_benchmark: gsm8k}
+      helm_lite_legalbench: {name: "LegalBench (HELM Lite)", v3_benchmark: legalbench}
+      helm_lite_medqa: {name: "MedQA (HELM Lite)", v3_benchmark: medqa}
+      helm_lite_wmt_2014: {name: "WMT 2014 translation (HELM Lite)", v3_benchmark: null, skip_review: "translation is not one of the Index skills"}
+
+  - id: medhelm
+    name: MedHELM (Stanford CRFM)
+    publisher: Stanford CRFM and Stanford Medicine
+    url: https://crfm.stanford.edu/helm/medhelm/latest/
+    licence: "Apache-2.0 (HELM project); the results bucket has no licence notice of its own. Credit: Stanford CRFM HELM."
+    method: file
+    how: "Finds the newest MedHELM release in Stanford's public results bucket and downloads its accuracy table (JSON)."
+    fetch:
+      custom:
+        project: medhelm
+        tag: med
+        table: medhelm_scenarios_accuracy
+        target: "gs://crfm-helm-public/medhelm/benchmark_output/releases/<newest>/groups/json/medhelm_scenarios_accuracy.json"
+    schedule: weekly
+    parser: helm
+    expect:
+      required_columns: ["Model", "summary:release", "schema:models"]
+      rows: [5, 1000]
+      score_range: [0, 5]
+      higher_is_better: true
+      max_upstream_age_days: 365
+    benchmarks:
+      helm_med_mean: {name: "MedHELM mean win rate", v3_benchmark: null, total_of_parts: true}
+      helm_med_medqa: {name: "MedQA (MedHELM)", v3_benchmark: medqa}
+
+  - id: vectara
+    name: Vectara hallucination leaderboard (HHEM)
+    publisher: Vectara
+    url: https://github.com/vectara/hallucination-leaderboard
+    licence: "Apache-2.0 (repository)"
+    method: scrape
+    how: "Scraped: the leaderboard exists only as a Markdown table in the repo's README; the parser reads that table and its 'Last updated' line."
+    fetch:
+      github:
+        repo: vectara/hallucination-leaderboard
+        branch: main
+        files:
+          readme: README.md
+    schedule: weekly
+    parser: vectara
+    expect:
+      required_columns: [Model, Hallucination Rate, Factual Consistency Rate, Answer Rate]
+      rows: [30, 2000]
+      score_range: [0, 100]
+      higher_is_better: true
+      max_upstream_age_days: 90
+    benchmarks:
+      vectara_hhem: {name: "Vectara HHEM: summaries consistent with the source document", v3_benchmark: null}
+
+  - id: bridge_medical
+    name: BRIDGE medical leaderboard
+    publisher: YLab-Open
+    url: https://huggingface.co/spaces/YLab-Open/BRIDGE-Medical-Leaderboard
+    licence: "MIT (Space metadata and BRIDGE code repo); no licence text for the scores themselves. Credit: Wu et al., BRIDGE, Nature Biomedical Engineering 2026, doi 10.1038/s41551-026-01719-2. We take scores only, never clinical text."
+    method: file
+    how: "Downloads the JSON files the Hugging Face Space reads to draw its table, pinned to the Space's commit."
+    fetch:
+      hf_files:
+        repo: YLab-Open/BRIDGE-Medical-Leaderboard
+        type: spaces
+        files:
+          Zero-Shot: leaderboards/Zero-Shot_leaderboard.json
+          CoT: leaderboards/CoT_leaderboard.json
+          Few-Shot: leaderboards/Few-Shot_leaderboard.json
+    schedule: weekly
+    parser: bridge_medical
+    expect:
+      required_columns: [Model, Average Performance]
+      rows: [30, 3000]
+      score_range: [0, 100]
+      higher_is_better: true
+      max_upstream_age_days: 180
+    benchmarks:
+      bridge_medical: {name: "BRIDGE: 87 clinical text tasks (mean)", v3_benchmark: null}
+

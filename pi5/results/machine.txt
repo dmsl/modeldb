@@ -1,0 +1,11 @@
+model: Raspberry Pi 5 Model B Rev 1.0
+kernel: Linux raspberrypi 6.18.65+rpt-rpi-2712 #1 SMP PREEMPT Debian 1:6.18.65-1+rpt1 (2026-11-27) aarch64 GNU/Linux
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+gcc: gcc (Debian 14.2.0-19) 14.2.0
+               total        used        free      shared  buff/cache   available
+Mem:           7.9Gi       577Mi       6.6Gi        13Mi       812Mi       7.3Gi
+Swap:          2.0Gi          0B       2.0Gi
+throttled_at_setup: throttled=0x0
+temp_at_setup: temp=61.5'C
+ext5v:      EXT5V_V volt(24)=5.11076000V
+cooling: pwm-fan

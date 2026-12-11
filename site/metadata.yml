@@ -1,0 +1,214 @@
+title: ModelDB
+description: Provenance-tracked catalogue of language-model benchmark results (private demo).
+source: Catalogue v3 (23 Oct 2026) and 51 leaderboards
+about: DMSL, University of Cyprus
+about_url: https://dmsl.cs.ucy.ac.cy/
+
+databases:
+  curated_v3:
+    title: Curated catalogue v3
+    description_html: |
+      <p><b>The thesis version.</b> One SQLite file built from pinned, hash-checked source snapshots (23 Oct 2026): 38 tables and 14 views. Start with <a href="/curated_v3/v_axis_coverage">v_axis_coverage</a> (which test counts for which skill) and <a href="/curated_v3/v_axis_scores">v_axis_scores</a> (the scores). Raw scores are comparable only within one test (<code>axis_id</code>). Read <a href="/issues">Known issues</a> before relying on a number.</p>
+      <details><summary>Example queries</summary>
+      <ul class="examples-list">
+        <li><a href="/curated_v3?sql=select+model_id%2C+mean_raw_score%0Afrom+v_axis_scores%0Awhere+axis_id+%3D+%27helm%3Ahelm_lite%3AGSM8K+-+EM%27%0Aorder+by+mean_raw_score+desc%0Alimit+10">Top 10 models on GSM8K (HELM Lite)</a></li>
+        <li><a href="/curated_v3?sql=select+axis_id%2C+coverage%2C+status%2C+metric%2C+measures%0Afrom+v_axis_coverage%0Awhere+capability_id+%3D+%27math%27%0Aorder+by+coverage%2C+axis_id">Every test linked to maths, and how strongly</a></li>
+        <li><a href="/curated_v3?sql=select+a.source_id%2C+s.axis_id%2C+a.metric%2C+s.mean_raw_score%2C+s.observations%0Afrom+v_axis_scores+s+join+measurement_axes+a+using+%28axis_id%29%0Awhere+s.model_id+%3D+%27meta-llama%2FLlama-3.1-8B-Instruct%27%0Aorder+by+a.source_id">All scores of one model</a></li>
+        <li><a href="/curated_v3?sql=select+source_id%2C+count%28%2A%29+as+tests%0Afrom+measurement_axes%0Agroup+by+source_id%0Aorder+by+tests+desc">How many tests each source has</a></li>
+      </ul>
+      <p>Click one to open it in the SQL editor, change it and press Run SQL. Queries are read-only and stop after 3 seconds.</p>
+      </details>
+    tables:
+      models:
+        description: One row per model id (15,208). identity_status says how sure the match to a real model is.
+        facets: [identity_status, open_weight, availability]
+        sort: model_id
+      score_observations:
+        description: Every score as published by its source (591,502 rows). One row per run; repeat runs are averaged in v_axis_scores. Columns origin_database / origin_table / origin_row_id point back to the raw source row.
+        facets: [origin_database, score_origin]
+      measurement_axes:
+        description: One row per test column (1,261). An axis is one source + one benchmark + one metric. Only scores on the same axis are comparable. verification_status says how well the test is documented.
+        facets: [source_id, axis_class, verification_status, higher_is_better]
+      axis_capability_coverage:
+        description: Which test counts for which skill. The Index uses rows with coverage = direct and status = documented. measures / limitations hold the written reason.
+        facets: [capability_id, coverage, status]
+      capability_coverage:
+        description: The same links at benchmark level, with what is tested and the reference. Not read by the Index.
+        facets: [capability_id, coverage, verification_status]
+      capabilities:
+        description: The 19 skills (kind = capability) and 9 task characteristics (form of the request).
+        facets: [kind]
+      benchmarks:
+        description: The 712 benchmarks (exams). identity_status = canonical_family when matched to a standard benchmark, otherwise known only by one leaderboard's own name.
+        facets: [identity_status]
+      benchmark_questions:
+        description: The 980,752 benchmark questions, where the source publishes them.
+      model_flags:
+        description: "Entries that are not single models (agent harnesses, model pairs, best-of-N, multi-agent). The Index does not exclude them yet and more are missing; see Known issues."
+        facets: [flag]
+      metadata_availability:
+        description: The catalogue's own list of what it knows about models besides scores, and what is missing (no energy, pricing, licence or memory data).
+      source_provenance:
+        description: "One row per source (51): publisher, URL, licence, how and when it was pulled, revision, raw file hashes, warnings."
+        facets: [origin_database, retrieval_method]
+      model_outcomes:
+        description: Per-question results (graded answers). Only LiveCodeBench is left in v3.
+      v_axis_scores:
+        description: One score per model per test. Repeat runs are averaged (observations > 1), which can mix failed and real runs; see v_axis_submissions. The Index reads this view.
+      v_axis_coverage:
+        description: Readable form of axis_capability_coverage, joined with test details. Filter coverage = direct, status = documented to see exactly what the Index uses.
+        facets: [capability_id, coverage, status, axis_class]
+      v_axis_submissions:
+        description: Model-test pairs with more than one run, with lowest and highest. Large gaps mean the average in v_axis_scores is unreliable.
+      v_unverified:
+        description: Everything not fully checked, by kind (model, axis, benchmark, reference) and status. Too broad to use as a filter (it includes most ranked models and all references).
+        facets: [kind, status]
+      v_capability_coverage_summary:
+        description: "Counts per skill at benchmark level. These do not match what the Index sees, which works at test level; see Known issues."
+      v_capability_family:
+        description: Skill parent links. In v3 no skill has a parent, so each skill maps to itself.
+      v_active_axes:
+        description: Left over from an earlier experiment (a "score profile" model). Not used by the Index.
+      v_derived_weight_size:
+        description: Estimated weight size from parameter count (x2 GB at 16-bit, x0.5 GB at 4-bit). Not measured memory; wrong for mixture-of-experts models where sources disagree.
+
+  index_view:
+    source: Index view over catalogue v3 (23 Oct 2026)
+    title: Skill rankings (derived)
+    description_html: |
+      <p>Small helper database computed from curated v3: each model's percentile within each test the Index uses, and the mean per skill. The Index's exact tie-break is not in the catalogue, so these ranks approximate it. <b>evidence_adjusted</b> is our proposed fix for thin evidence: <code>50 + (mean - 50) * n / (n + 2)</code>, n = number of tests.</p>
+    tables:
+      capability_scores:
+        description: One row per model per skill. mean_percentile is what the Index uses; evidence_adjusted pulls single-test scores toward the middle. flagged = listed in model_flags.
+        facets: [capability_id, sources, flagged]
+        sort_desc: mean_percentile
+      axis_percentiles:
+        description: Each model's averaged score on each Index test, its percentile within that test, and the spread of its runs (lowest / highest).
+      index_axes:
+        description: The tests the Index uses, one row per test-skill link (its own WHERE clause).
+        facets: [capability_id, source_id, verification_status]
+      capabilities_summary:
+        description: Per skill, how many tests, leaderboards and models, and how many models rest on a single test or leaderboard.
+      sources:
+        description: One row per source with test, model and score counts.
+      headline:
+        description: Numbers shown on the home page.
+    queries:
+      best_at:
+        title: Ranking for one skill
+        description_html: |
+          <p>Enter a <code>capability</code> id (e.g. <code>math</code>, <code>finance</code>, <code>code_generation</code>; see the <code>capabilities</code> table). Set <code>order</code> to <code>adjusted</code> to sort by the evidence-adjusted score instead of the Index's mean percentile. Look at the <b>tests</b> and <b>leaderboards</b> columns: a top score from one test is weak evidence.</p>
+        sql: |-
+          select model_id, mean_percentile as index_score, evidence_adjusted, axes as tests, sources as leaderboards, source_list, flagged, has_disagreeing_runs
+          from capability_scores
+          where capability_id = :capability
+          order by case when :order = 'adjusted' then evidence_adjusted else mean_percentile end desc, axes desc
+          limit 200
+      model_profile:
+        title: Skill scores of one model
+        description: Enter an exact model_id, e.g. meta-llama/Llama-3.1-8B-Instruct.
+        sql: |-
+          select capability_id, mean_percentile as index_score, evidence_adjusted, axes as tests, sources as leaderboards, source_list, flagged
+          from capability_scores where model_id = :model order by mean_percentile desc
+      model_axes:
+        title: Index tests of one model
+        description: Every test the Index uses that this model has, with its score, percentile and the spread of repeat runs.
+        sql: |-
+          select i.capability_id, p.axis_id, i.source_id, i.metric, p.mean_raw_score, p.runs, p.lowest, p.highest, p.percentile, p.models_on_axis
+          from axis_percentiles p join index_axes i using (axis_id)
+          where p.model_id = :model
+          order by i.capability_id, p.percentile desc
+
+  automated_catalog:
+    title: Automated catalogue
+    source: Automated pipeline, see the Sources page
+    description_html: |
+      <p><b>The automated version.</b> Rebuilt from live leaderboards when the pipeline is run, with the v3 review's fixes enforced as build checks. Separate from v3. See <a href="/automated">Automated catalogue</a> and <a href="/sources">Sources</a>.</p>
+      <p>Start with <a href="/automated_catalog/v_scores">v_scores</a> (one score per model variant per test) and <a href="/automated_catalog/v_rankings">v_rankings</a> (entries with at least 2 tests from 2 leaderboards) or <a href="/automated_catalog/v_unranked_scores">v_unranked_scores</a> (entries below that bar: not a ranking). Every score has <code>pull_id</code> + <code>raw_ref</code>: the raw row is in <a href="/automated_catalog/raw_rows">raw_rows</a>, the file and its sha256 in <a href="/automated_catalog/pulls">pulls</a>.</p>
+    queries:
+      ranking:
+        title: Ranking for one skill
+        hidden: true
+        description_html: |
+          <p>Enter a <code>capability</code> id (e.g. <code>tool_use</code>, <code>code_editing</code>). Only entries with at least 2 tests from 2 leaderboards get a rank; the rest are listed after them.</p>
+        sql: |-
+          select c.rank, c.variant_id, m.display_name, c.evidence_adjusted, c.mean_percentile, c.axes as tests, c.sources as leaderboards, c.source_list
+          from capability_scores c join models m using (model_id)
+          where c.capability_id = :capability
+          order by c.rank is null, c.rank, c.evidence_adjusted desc
+          limit 500
+      skill_evidence:
+        title: Evidence behind one skill score
+        description_html: |
+          <p>Enter a <code>capability</code> id (e.g. <code>math</code>) and a <code>variant</code> id from the skill ranking (e.g. <code>deepseek-ai/DeepSeek-V3</code>). One row per linked benchmark: the score, its percentile on that test, and where it came from: the pull and its sha256, the source URL and revision, the licence, and the raw row (shortened here; full values in <a href="/automated_catalog/pulls">pulls</a>, <a href="/automated_catalog/sources">sources</a> and <a href="/automated_catalog/raw_rows">raw_rows</a>).</p>
+        sql: |-
+          select x.source_id, x.benchmark_id, round(o.value, 3) as score, round(p.percentile, 1) as percentile,
+            o.pull_id, substr(pl.sha256, 1, 12) || '…' as pull_sha256, pl.revision, pl.url,
+            substr(s.licence, 1, 22) || '…' as licence, o.raw_ref, substr(r.raw_json, 1, 40) || '…' as raw_row
+          from capability_links l
+          join axes x on x.benchmark_id = l.benchmark_id and x.is_primary = 1
+          join observations o on o.axis_id = x.axis_id
+          join axis_percentiles p on p.variant_id = o.variant_id and p.axis_id = o.axis_id
+          join pulls pl on pl.pull_id = o.pull_id
+          join sources s on s.source_id = x.source_id
+          left join raw_rows r on r.pull_id = o.pull_id and r.raw_ref = o.raw_ref
+          where l.capability_id = :capability and l.used = 1 and o.variant_id = :variant
+          order by x.source_id, x.benchmark_id
+      model_names:
+        title: Names of one model across leaderboards
+        description_html: |
+          <p>Enter a <code>model</code> id (e.g. <code>deepseek-ai/DeepSeek-V3</code>). Every raw name a leaderboard uses for it, the variant it maps to, and how the match was made.</p>
+        sql: |-
+          select source_id, raw_name, variant_id, how
+          from model_aliases
+          where model_id = :model and source_id not in ('seal', 'livecodebench')
+          order by variant_id desc, source_id
+    tables:
+      sources:
+        description: One row per source with its current status (green / yellow / red / grey), why, last and next pull, and the pull in use.
+        facets: [status, method]
+      pulls:
+        description: Every pull ever made, never overwritten. outcome = good, unchanged (same sha256 as the last good pull; not parsed again), held (a check warned; waiting for review), failed or disabled.
+        facets: [source_id, outcome]
+        sort_desc: pull_id
+      source_checks:
+        description: Every health-check result with its message.
+        facets: [source_id, level, check_name]
+        sort_desc: check_id
+      models:
+        description: Models and systems. kind = system for agents, model pairs, best-of-N and test-time-scaled entries; systems are never ranked.
+        facets: [kind, ranked, sources]
+      model_variants:
+        description: One row per variant (precision, quantisation, reasoning setting). Variants are never averaged.
+      model_aliases:
+        description: Every raw name of every source and the model it was mapped to. how = same_name, hub_id, case_only, ext_equals_hub_repo, approved_merge or system.
+        facets: [source_id, how]
+      observations:
+        description: One score per model variant per axis (a schema constraint). Points to its raw row (pull_id, raw_ref).
+      other_runs:
+        description: Runs not used because a later run, or the source's preferred protocol, was kept.
+        facets: [reason]
+      missing_scores:
+        description: Values treated as missing, never as zero, with the reason.
+        facets: [reason]
+      run_spreads:
+        description: Variant-axis pairs whose runs differ by more than 20% of the axis range.
+      axes:
+        description: One source + one benchmark + one metric. is_primary = the one axis per benchmark per source that ranking uses.
+        facets: [source_id, axis_class, is_primary]
+      capability_links:
+        description: Which benchmark counts for which skill. One label per benchmark per skill; used = 1 only for direct links that are not a subset next to its whole or a total of its parts.
+        facets: [capability_id, coverage, used, origin]
+      capability_scores:
+        description: Skill score per model variant. rank is set only with at least 2 axes from 2 sources.
+        facets: [capability_id, top_eligible, sources]
+      review_queue:
+        description: Open items for a person; decide them on the Review queue page.
+        facets: [kind]
+      build_checks:
+        description: The checks of this build. A release is published only when every blocking check passes.
+
+plugins:
+  llmms-review:
+    review_db: data/review.sqlite
+    database: automated_catalog

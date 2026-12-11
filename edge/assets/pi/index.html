@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <base href="/assets/pi/">
+  <title>ModelDB-Edge · Which model fits your Raspberry Pi?</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;800&family=Press+Start+2P&display=swap">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <link rel="stylesheet" href="../site.css?v=63">
+  <link rel="stylesheet" href="../demo.css?v=3">
+  <link rel="stylesheet" href="pi.css?v=9">
+  <link rel="icon" type="image/png" href="/assets/dmsl-logo.png">
+  <script src="pi.js?v=13" defer></script>
+</head>
+<body>
+  <header class="site-header"><div class="site-header-inner">
+    <a class="brand" href="/"><span class="s2l-brand">Spec<span>2</span>LM</span></a>
+    <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Menu">
+    <label for="nav-toggle" class="nav-toggle-label"><i class="fa-solid fa-bars"></i></label>
+    <nav class="site-nav" aria-label="Main">
+      <a href="/" id="nav-finder">Model finder</a>
+      <a href="/variants" id="nav-variants">All variants</a>
+      <a href="https://chatucy.cs.ucy.ac.cy/modeldb/">ModelDB catalogue</a>
+    </nav>
+    <a class="dmsl-logo" href="https://dmsl.cs.ucy.ac.cy/" title="Data Management Systems Laboratory, University of Cyprus"><img src="/assets/dmsl-logo.png" alt="DMSL @ UCY"></a>
+  </div></header>
+  <section class="hero hero-ask finder-only"><div class="hero-inner finder-grid"><div class="request-column">
+    <h1 class="hero-title">Which model fits<br><span>your Raspberry Pi?</span></h1>
+    <p class="hero-lead">Describe what you need or set your limits. Compare quantized files for a Raspberry Pi 5 (8 GB) using published benchmarks and our Pi measurements.</p>
+    <form id="ask" class="askbox" inert>
+      <label for="ask-text">Your request</label>
+      <input id="ask-text" required type="text" maxlength="600" autocomplete="off"
+        value="4 GB for the model and ten tokens per second"
+        placeholder="e.g. 2 GB for the model, at least 12 tokens per second">
+      <div class="btnrow">
+        <button class="btn primary big" id="ask-button" type="submit"><i class="fa-solid fa-magnifying-glass"></i> Find a model</button>
+      </div>
+      <span id="request-status" role="status"></span>
+    </form>
+    <div class="examples addons"><span>Add:</span> <span id="addons" inert>
+      <button type="button" class="chip small" data-add="4 GB of RAM to run it">+ 4 GB RAM</button>
+      <button type="button" class="chip small" data-add="at least 35% MMLU">+ 35% MMLU</button>
+      <button type="button" class="chip small" data-add="prompt processing over 30 tokens per second">+ fast prompts</button>
+      <button type="button" class="chip small" data-add="using the speeds you measured on your Pi">+ our Pi speeds</button>
+      <button type="button" class="chip small ghost" id="reset-example">&#8634; example</button>
+    </span></div>
+  </div>
+        <form class="limits" id="limits" inert>
+          <h2>Your limits</h2>
+          <p class="hint">Set limits directly or fill them from your request.</p>
+          <label for="size">Maximum weight file <output for="size" id="size-value"></output></label>
+          <input id="size" type="range" min="0" step="0.1" value="4">
+          <label for="ram">Maximum peak memory <output for="ram" id="ram-value"></output></label>
+          <input id="ram" type="range" min="0" step="0.1" value="8">
+          <label for="decode">Minimum generation speed <output for="decode" id="decode-value"></output></label>
+          <input id="decode" type="range" min="0" step="0.1" value="4">
+          <label for="prefill">Minimum prompt speed <output for="prefill" id="prefill-value"></output></label>
+          <input id="prefill" type="range" min="0" step="0.1" value="0">
+          <label for="score">Minimum MMLU accuracy <output for="score" id="score-value"></output></label>
+          <input id="score" type="range" min="0" step="0.1" value="0">
+          <fieldset id="speeds" hidden>
+            <legend>File size and speed evidence</legend>
+            <label class="radio"><input type="radio" name="speeds" id="speeds-published" value="published" checked> <span>Published (Nyun AI)</span></label>
+            <label class="radio"><input type="radio" name="speeds" id="speeds-measured" value="measured"> <span>Our Pi 5 (<span id="speeds-count"></span> re-measured)</span></label>
+            <p id="speeds-note" hidden>Only re-measured variants qualify. File size and speeds come from our file. MMLU comes from the published variant.</p>
+          </fieldset>
+          <p>Weight file is disk space. Peak memory is what we measured on our Pi 5 (512-token prompt); only <span id="ram-count">3</span> files have it, so a memory limit keeps only those.</p>
+          <button class="btn" type="submit">Show matching variants</button>
+        </form>
+  </div></section>
+  <main>
+    <div id="ask-result" class="finder-only" aria-live="polite" hidden></div>
+    <header class="heading variants-only">
+      <h1>All Raspberry Pi 5 variants</h1>
+      <p>Every quantized file with published Pi 5 speeds, ranked by published MMLU. Red figures are our own Pi 5 re-measurements.</p>
+      <p id="variant-limits"></p>
+    </header>
+    <p id="status" role="status">Loading the measurement snapshot…</p>
+    <noscript>Enable JavaScript to filter the measured variants.</noscript>
+    <div id="finder" hidden>
+      <div class="workspace finder-only">
+
+        <section class="choice" id="answer" tabindex="-1" aria-labelledby="selected">
+          <p id="eligible-count" aria-live="polite"></p>
+          <h2 id="selected"></h2>
+          <p id="winner-caption"></p>
+          <label id="variant-picker" hidden>Inspect a qualifying variant <select id="variant-choice"></select></label>
+          <div id="fixes" class="fixes" hidden></div>
+          <dl id="metrics"></dl>
+          <p id="ram-note" hidden></p>
+          <p id="baseline"></p>
+          <section id="drift" hidden></section>
+          <details id="winner-evidence"><summary>Source rows for this variant</summary><div id="evidence"></div></details>
+          <section id="identity" hidden></section>
+          <p class="more"><a id="see-variants" href="/variants">See every variant that fits these limits →</a> · <a id="bookmark" href="#">Link to this view</a></p>
+        </section>
+      </div>
+      <section class="results variants-only">
+        <div class="result-options">
+          <label><input id="excluded" type="checkbox"> Also show variants outside the limits, with reasons</label>
+          <span id="table-count"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Model / quantization</th><th scope="col">MMLU<br>%</th><th scope="col">Weight file<br>GB</th><th scope="col">Generation<br>tok/s</th><th scope="col">Prompt<br>tok/s</th><th scope="col" id="ours-column" hidden>Our Pi 5<br>generation</th><th scope="col" id="eligibility-column" hidden>Eligibility</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <button id="show-all" type="button" hidden>Show all rows</button>
+      </section>
+      <details class="notes"><summary>Coverage, ranking and snapshot</summary>
+        <p id="coverage"></p>
+        <p>Ranked by published MMLU among eligible variants, ties by variant ID. MMLU is a multiple-choice benchmark. The source gives no uncertainty for these scores.</p>
+        <p>Rows join speed, size and accuracy on the catalogue’s model and variant IDs. This identifies a source-reported quantization; binary hashes were unavailable. Hosted probe answers are separate.</p>
+        <p>Source <a id="source"></a> · <a id="raw-source">Original measurement file</a></p>
+        <p id="source-date"></p>
+        <p id="measured-setup"></p>
+        <p>Export SHA-256 <code id="export-digest"></code><br>SQLite file SHA-256 <code id="database-digest"></code></p>
+      </details>
+    </div>
+  </main>
+  <footer class="credit">ModelDB-Edge, DMSL, University of Cyprus. Published variants come from <a href="https://chatucy.cs.ucy.ac.cy/modeldb/">ModelDB</a>, our model catalogue; the Pi 5 measurements are our own.</footer>
+</body>
+</html>

@@ -1,0 +1,145 @@
+# Proposed capability links for benchmarks that have no benchmark-level link in v3.
+#
+# These are PROPOSALS ONLY. The build never applies them by itself: every benchmark without
+# a v3 link goes to the review queue, showing the proposal below as evidence. A link is used
+# only after a person approves it on the site's Review queue page (the decision is stored in
+# review.sqlite and applied by every later build). Rejecting means "leave unlinked".
+#
+# coverage: direct | partial | contextual (as in v3). Rankings use direct links only.
+# Written on 5 Nov 2026 from each benchmark's own description (INFERRED).
+
+proposals:
+  livebench_mathematics:
+    - {capability_id: math, coverage: direct, reason: "Competition maths, olympiad proofs and AMPS-Hard problems with checked answers."}
+  livebench_coding:
+    - {capability_id: code_generation, coverage: direct, reason: "Code generation and completion from LeetCode and AtCoder problems."}
+  livebench_agentic_coding:
+    - {capability_id: code_editing, coverage: direct, reason: "Fixing real repository issues in JavaScript, TypeScript and Python inside an agent loop."}
+  livebench_reasoning:
+    - {capability_id: multistep_reasoning, coverage: direct, reason: "Zebra puzzles, spatial reasoning, theory-of-mind and navigation logic puzzles."}
+  livebench_instruction_following:
+    - {capability_id: constraint_compliance, coverage: direct, reason: "Rewriting news articles under explicit, automatically checked constraints."}
+  livebench_data_analysis:
+    - {capability_id: format_validity, coverage: partial, reason: "Table reformatting and joins; output must be a valid table, but the test is mainly data manipulation."}
+  livebench_language:
+    - {capability_id: passage_grounded_qa, coverage: contextual, reason: "Word puzzles, typo fixing and plot unscrambling; language skill, not question answering."}
+  lmarena_text:
+    - {capability_id: tc_real_user_request, coverage: contextual, reason: "Human preference between two answers to real user prompts. Measures preference, not correctness (v3 review finding 5)."}
+  swe_bench_multilingual:
+    - {capability_id: code_editing, coverage: direct, reason: "Resolving GitHub issues in repositories in 9 programming languages."}
+  swe_bench_multimodal:
+    - {capability_id: code_editing, coverage: partial, reason: "Resolving visual front-end issues; needs image understanding as well as editing."}
+
+  # ---------------------------------------------------------------- added 6 Nov 2026 with the new sources. INFERRED from each
+  # benchmark's own description; a person approves or rejects each one on the Review queue page.
+  # LMArena (Hugging Face dataset): human preference votes, so partial at most (v3 review finding 5)
+  lmarena_text_coding:
+    - {capability_id: code_generation, coverage: partial, reason: "Votes between two answers to real coding prompts; preference, not tests passed."}
+  lmarena_text_math:
+    - {capability_id: math, coverage: partial, reason: "Votes between two answers to real maths prompts; preference, not checked answers."}
+  lmarena_text_instruction_following:
+    - {capability_id: constraint_compliance, coverage: partial, reason: "Votes on prompts with explicit instructions; no automatic check of the constraints."}
+  lmarena_text_hard_prompts:
+    - {capability_id: multistep_reasoning, coverage: contextual, reason: "Votes on prompts judged hard; difficulty, not a specific skill."}
+  lmarena_text_expert:
+    - {capability_id: academic_knowledge, coverage: contextual, reason: "Votes on expert-level prompts; preference by non-expert voters."}
+  lmarena_text_legal:
+    - {capability_id: law, coverage: partial, reason: "Votes on legal and government prompts; preference, not graded legal answers."}
+  lmarena_text_medicine:
+    - {capability_id: medicine, coverage: partial, reason: "Votes on medicine and healthcare prompts; preference, not graded clinical answers."}
+  lmarena_text_business_finance:
+    - {capability_id: finance, coverage: partial, reason: "Votes on business, management and finance prompts; mixes finance with general business."}
+  lmarena_text_science:
+    - {capability_id: academic_knowledge, coverage: contextual, reason: "Votes on life, physical and social science prompts."}
+  lmarena_text_factuality:
+    - {capability_id: open_factual_recall, coverage: partial, reason: "Votes judging which answer is more factual; preference, not an answer key."}
+  lmarena_webdev:
+    - {capability_id: code_generation, coverage: partial, reason: "Votes between two web apps built from the same prompt; preference on the result."}
+  # Epoch AI
+  epoch_otis_mock_aime_2024_2025:
+    - {capability_id: math, coverage: direct, reason: "AIME-style competition problems with numeric answers, written for 2024-2025."}
+  epoch_frontiermath_tiers_1_3_v2:
+    - {capability_id: math, coverage: direct, reason: "Unpublished research-level maths problems with checkable answers."}
+  epoch_frontiermath_tier_4_v2:
+    - {capability_id: math, coverage: direct, reason: "The hardest FrontierMath tier: research problems with checkable answers."}
+  epoch_proofbench:
+    - {capability_id: math, coverage: direct, reason: "Writing mathematical proofs, graded."}
+  epoch_simpleqa_verified:
+    - {capability_id: open_factual_recall, coverage: direct, reason: "Short fact-seeking questions with one verified answer, no passage given."}
+  epoch_hle:
+    - {capability_id: academic_knowledge, coverage: direct, reason: "Expert-written exam questions across many academic subjects."}
+  epoch_arc_ai2:
+    - {capability_id: academic_knowledge, coverage: direct, reason: "Grade-school science exam questions, multiple choice (challenge set)."}
+  epoch_simplebench:
+    - {capability_id: multistep_reasoning, coverage: partial, reason: "Trick questions about everyday situations that need careful reasoning."}
+  epoch_arc_agi:
+    - {capability_id: multistep_reasoning, coverage: partial, reason: "Abstract visual pattern puzzles on grids; reasoning, but in a visual puzzle form."}
+  epoch_arc_agi_2:
+    - {capability_id: multistep_reasoning, coverage: partial, reason: "Harder abstract grid puzzles; reasoning in a visual puzzle form."}
+  epoch_fictionlivebench:
+    - {capability_id: passage_grounded_qa, coverage: direct, reason: "Questions about a long story given in the prompt (16k-token setting)."}
+  epoch_cl_bench:
+    - {capability_id: passage_grounded_qa, coverage: partial, reason: "Solving tasks from new knowledge supplied in the context."}
+  epoch_cl_bench_life:
+    - {capability_id: passage_grounded_qa, coverage: partial, reason: "Learning from supplied context on everyday-life material."}
+  epoch_gso:
+    - {capability_id: code_editing, coverage: direct, reason: "Making real repositories faster without breaking them; checked by tests and timing."}
+  epoch_frontierswe:
+    - {capability_id: code_editing, coverage: direct, reason: "Software engineering tasks in real codebases (INFERRED from the name; check the benchmark page)."}
+  epoch_frontiercode:
+    - {capability_id: code_editing, coverage: partial, reason: "Coding tasks run inside an agent harness (INFERRED; check the benchmark page)."}
+  epoch_cybench:
+    - {capability_id: code_understanding, coverage: partial, reason: "Security capture-the-flag tasks; reading and exploiting code inside an agent loop."}
+  epoch_exploitbench:
+    - {capability_id: code_understanding, coverage: partial, reason: "Finding and exploiting vulnerabilities (INFERRED from the name)."}
+  epoch_weirdml:
+    - {capability_id: code_generation, coverage: partial, reason: "Writing code that trains models for unusual ML tasks; scored by the result."}
+  epoch_weirdml_v3:
+    - {capability_id: code_generation, coverage: partial, reason: "WeirdML version 3; scored by the trained model result."}
+  epoch_os_world:
+    - {capability_id: tool_use, coverage: partial, reason: "Agents operating a computer through its interface; mostly agent systems."}
+  epoch_osworld_2:
+    - {capability_id: tool_use, coverage: partial, reason: "OSWorld 2.0: operating a computer; mostly agent systems."}
+  epoch_the_agent_company:
+    - {capability_id: tool_use, coverage: partial, reason: "Workplace tasks done with company tools; agent systems."}
+  epoch_apex_agents:
+    - {capability_id: tool_use, coverage: partial, reason: "Professional tasks for agents (INFERRED; check the benchmark page)."}
+  epoch_terminalbench:
+    - {capability_id: tool_use, coverage: partial, reason: "Tasks done in a terminal; entries are mostly agent systems."}
+  epoch_deepresearchbench:
+    - {capability_id: tool_use, coverage: contextual, reason: "Research reports written by agents that search the web."}
+  # HELM
+  helm_lite_naturalquestions_open_book:
+    - {capability_id: passage_grounded_qa, coverage: direct, reason: "Natural Questions with the Wikipedia passage given; answer from the passage."}
+  # MedHELM: exam and question-answering tasks direct, clinical writing tasks (LLM-jury scores) partial
+  helm_med_medbullets:
+    - {capability_id: medicine, coverage: direct, reason: "USMLE-style clinical questions, multiple choice."}
+  helm_med_medmcqa:
+    - {capability_id: medicine, coverage: direct, reason: "Indian medical entrance exam questions, multiple choice."}
+  helm_med_headqa:
+    - {capability_id: medicine, coverage: direct, reason: "Spanish healthcare specialisation exam questions, multiple choice."}
+  helm_med_pubmedqa:
+    - {capability_id: medicine, coverage: direct, reason: "Yes/no/maybe questions about a biomedical abstract given in the prompt."}
+  helm_med_medcalc_bench:
+    - {capability_id: medicine, coverage: direct, reason: "Clinical calculations (scores, doses) from a patient note; numeric answers checked."}
+  helm_med_medec:
+    - {capability_id: medicine, coverage: direct, reason: "Finding medical errors in clinical notes; checked against labels."}
+  helm_med_ehrshot:
+    - {capability_id: medicine, coverage: partial, reason: "Predicting outcomes from structured health records."}
+  helm_med_medhallu:
+    - {capability_id: medicine, coverage: partial, reason: "Detecting hallucinated medical answers."}
+  helm_med_ehrsql:
+    - {capability_id: code_generation, coverage: partial, reason: "Writing SQL over health records; checked by execution."}
+  helm_med_medicationqa:
+    - {capability_id: medicine, coverage: partial, reason: "Consumer questions about medicines; free text scored by an LLM jury."}
+  helm_med_mtsamples:
+    - {capability_id: medicine, coverage: partial, reason: "Writing treatment plans from transcribed notes; LLM-jury score."}
+  helm_med_aci_bench:
+    - {capability_id: medicine, coverage: partial, reason: "Writing clinical notes from doctor and patient conversations; LLM-jury score."}
+  helm_med_dischargeme:
+    - {capability_id: medicine, coverage: partial, reason: "Writing discharge instructions; LLM-jury score."}
+  # BRIDGE, Vectara
+  bridge_medical:
+    - {capability_id: medicine, coverage: direct, reason: "87 tasks on real clinical text (classification, extraction, QA), scored against labels."}
+  vectara_hhem:
+    - {capability_id: source_faithfulness, coverage: direct, reason: "Summaries of given documents judged for consistency with the document (HHEM model)."}

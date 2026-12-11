@@ -1,0 +1,12 @@
+# systemd user timer: once a day at 04:17 (VM local time), plus up to 10 minutes of jitter.
+# Each source still follows its own daily/weekly schedule in sources.yaml.
+[Unit]
+Description=Daily run of the LLM-MS automated catalogue
+
+[Timer]
+OnCalendar=*-*-* 04:17:00
+RandomizedDelaySec=600
+Persistent=true
+
+[Install]
+WantedBy=timers.target

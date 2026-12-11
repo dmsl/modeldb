@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Review queue{% endblock %}
+{% block body_class %}page-review{% endblock %}
+{% block nav %}{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="page-head">
+    <h1>Review queue</h1>
+    <p>Cases the automated build will not decide by itself, such as possible duplicate models, benchmarks without a skill label and broken sources. Each decision is stored and applied by every later build.</p>
+  </div>
+
+  {% if not available %}
+  <div class="panel"><p>The automated catalogue is not loaded on this site yet.</p></div>
+  {% else %}
+  <div class="panel">
+    <h2>Open items{% if release %} in release <code>{{ release.release_id }}</code>{% endif %}</h2>
+    <p class="review-kinds">
+      <a href="/review"{% if not kind %} class="on"{% endif %}>All ({{ open_total }})</a>
+      {% for k, n in kinds %}<a href="/review?kind={{ k }}"{% if kind == k %} class="on"{% endif %}>{{ kind_label.get(k, k) }} ({{ n }})</a>{% endfor %}
+    </p>
+    {% if not items %}<p>Nothing open{% if kind %} of this kind{% endif %}.</p>{% endif %}
+    {% for it in items[:300] %}
+    <div class="review-item">
+      <div class="review-main">
+        <div class="review-title"><span class="tag">{{ kind_label.get(it.kind, it.kind) }}</span>{{ it.title }}{% if it.score is not none %} <span class="review-score">{{ '%.2f' % it.score }}</span>{% endif %}</div>
+        <div class="review-detail">{{ it.detail }}</div>
+        {% set ev = it.evidence %}
+        {% if it.kind == 'model_match' %}
+        <table class="plain review-ev">
+          <thead><tr><th></th><th>Names seen</th><th>Org</th><th class="num">Params (B)</th></tr></thead>
+          <tbody>
+            <tr><td><code>{{ ev.a.id }}</code></td><td>{{ ev.a.names|join(', ') }}</td><td>{{ ev.a.orgs|join(', ') or '–' }}</td><td class="num">{{ ev.a.params_b or '–' }}</td></tr>
+            <tr><td><code>{{ ev.b.id }}</code></td><td>{{ ev.b.names|join(', ') }}</td><td>{{ ev.b.orgs|join(', ') or '–' }}</td><td class="num">{{ ev.b.params_b or '–' }}</td></tr>
+          </tbody>
+        </table>
+        <p class="review-why">Normalised names <code>{{ ev.name_a }}</code> / <code>{{ ev.name_b }}</code>; token overlap {{ ev.token_overlap }}{% if ev.org %}; org {{ ev.org }}{% endif %}{% if ev.date_on_one_side_only %}; date on one side only ({{ ev.date_on_one_side_only|join(', ') }}){% endif %}{% if ev.shared_axes %}; {{ ev.identical_scores }} of {{ ev.shared_axes }} shared scores identical{% endif %}.</p>
+        {% elif it.kind == 'benchmark_label' and it.proposal %}
+        <ul class="review-prop">{% for p in it.proposal %}<li><b>{{ p.capability_id }}</b> = {{ p.coverage }}: {{ p.reason }}</li>{% endfor %}</ul>
+        {% elif it.kind == 'score_jump' %}
+        <p class="review-why">Was {{ ev.old }}, now {{ ev.new }} (axis range {{ '%.4g' % ev.axis_range }}). Raw row: <code>{{ ev.raw_ref }}</code> of pull {{ ev.pull_id }}.</p>
+        {% elif it.kind == 'held_pull' %}
+        <ul class="review-prop">{% for c in ev.checks %}<li><code>{{ c.check_name }}</code> {{ c.level }}: {{ c.message }}</li>{% endfor %}</ul>
+        {% endif %}
+        <details class="review-raw"><summary>Evidence (raw)</summary><pre>{{ it.evidence_json }}</pre></details>
+      </div>
+      {% if can_decide %}<form class="review-form" method="post" action="/review/decide">
+        <input type="hidden" name="csrftoken" value="{{ csrftoken() }}">
+        <input type="hidden" name="item_key" value="{{ it.item_key }}">
+        <input type="hidden" name="kind" value="{{ kind }}">
+        <input type="text" name="note" placeholder="note (optional)" maxlength="500">
+        <button type="submit" name="choice" value="approve">Approve: {{ it.approve_means|replace('_', ' ') }}</button>
+        <button type="submit" name="choice" value="reject" class="button-secondary">Reject: {{ it.reject_means|replace('_', ' ') }}</button>
+      </form>{% else %}<p><small>Read-only view: decisions are made by the maintainer on the VM.</small></p>{% endif %}
+    </div>
+    {% endfor %}
+    {% if items|length > 300 %}<p class="footnote">Showing the first 300 of {{ items|length }}. Filter by kind above.</p>{% endif %}
+  </div>
+
+  {% if pending %}
+  <div class="panel">
+    <h2>Decided, applied at the next build</h2>
+    <table class="plain">
+      <thead><tr><th>Item</th><th>Decision</th><th>When</th><th>Note</th><th></th></tr></thead>
+      <tbody>
+      {% for it in pending %}
+        <tr><td>{{ it.title }}</td><td><b>{{ it.decided.decision|replace('_', ' ') }}</b></td><td><small>{{ it.decided.decided_at }}</small></td><td><small>{{ it.decided.note or '' }}</small></td>
+          <td>{% if can_decide %}<form method="post" action="/review/decide" class="inline-form"><input type="hidden" name="csrftoken" value="{{ csrftoken() }}"><input type="hidden" name="item_key" value="{{ it.item_key }}"><button type="submit" name="choice" value="undo" class="button-secondary">Undo</button></form>{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  {% endif %}
+
+  <p class="footnote">Decisions are stored in a separate file, <code>review.sqlite</code>; the catalogue itself stays read-only.</p>
+</div>
+{% endblock %}
